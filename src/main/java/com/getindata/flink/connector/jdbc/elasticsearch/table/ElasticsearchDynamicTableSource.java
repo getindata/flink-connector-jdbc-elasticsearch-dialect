@@ -28,6 +28,7 @@ import org.apache.flink.connector.jdbc.core.table.source.ParameterizedPredicate;
 import org.apache.flink.connector.jdbc.internal.options.InternalJdbcConnectionOptions;
 import org.apache.flink.connector.jdbc.internal.options.JdbcReadOptions;
 import org.apache.flink.table.connector.Projection;
+import org.apache.flink.table.connector.source.DataStreamScanProvider;
 import org.apache.flink.table.connector.source.DynamicTableSource;
 import org.apache.flink.table.connector.source.lookup.LookupFunctionProvider;
 import org.apache.flink.table.connector.source.lookup.PartialCachingLookupProvider;
@@ -99,6 +100,11 @@ public class ElasticsearchDynamicTableSource extends JdbcDynamicTableSource {
     @VisibleForTesting
     InternalJdbcConnectionOptions getConnectionOptions() {
         return options;
+    }
+
+    @Override
+    public ScanRuntimeProvider getScanRuntimeProvider(ScanContext context) {
+        return new ElasticsearchScanProvider((DataStreamScanProvider) super.getScanRuntimeProvider(context));
     }
 
     @Override

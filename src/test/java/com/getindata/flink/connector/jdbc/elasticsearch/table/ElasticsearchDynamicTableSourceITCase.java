@@ -53,12 +53,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static com.getindata.flink.connector.jdbc.elasticsearch.testutils.ElasticsearchBulkBuilder.createBulkContent;
 import static com.getindata.flink.connector.jdbc.elasticsearch.testutils.ElasticsearchIndexSchemaBuilder.buildIndexSchema;
 import static org.apache.flink.connector.jdbc.testutils.tables.TableBuilder.field;
 import static org.apache.flink.connector.jdbc.testutils.tables.TableBuilder.tableRow;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * The Table Source ITCase for {@link ElasticsearchDialect}.
@@ -545,6 +547,51 @@ public class ElasticsearchDynamicTableSourceITCase extends AbstractTestBase
                     LookupCacheManager.keepCacheOnRelease(false);
                 }
             }
+        } finally {
+            client.deleteIndex(indexName);
+        }
+    }
+
+    @Test
+    void shouldScanTableWithSqlLongerThan64Kb() throws Exception {
+        var indexName = "wide_table";
+        var columns = IntStream.range(0, 929)
+                .mapToObj(i -> "order.details.attributes.some_quite_long_nested_attribute_name.column_%04d".formatted(i))
+                .toList();
+        assertThat(String.join("\", \"", columns).length()).isGreaterThan(65535);
+        var mappings = columns.stream()
+                .map("\"%s\": {\"type\": \"keyword\"}"::formatted)
+                .collect(Collectors.joining(","));
+        client.createIndex(indexName, """
+                {"settings": {"index.mapping.total_fields.limit": 2000},
+                 "mappings": {"properties": {"id": {"type": "long"}, %s}}}""".formatted(mappings));
+        try {
+            client.addDataBulk(indexName, """
+                    {"index": {"_id": "1"}}
+                    {"id": 1, "%1$s": "first", "%2$s": "last-1"}
+                    {"index": {"_id": "2"}}
+                    {"id": 2, "%1$s": "other", "%2$s": "last-2"}
+                    {"index": {"_id": "3"}}
+                    {"id": 90, "%1$s": "first", "%2$s": "last-3"}
+                    """.formatted(columns.get(0), columns.get(928)));
+            elasticsearchTable(
+                            "wide_table",
+                            "id BIGINT, " + columns.stream()
+                                    .map("`%s` STRING"::formatted)
+                                    .collect(Collectors.joining(", ")),
+                            indexName)
+                    .options("""
+                            , 'scan.partition.column' = 'id', 'scan.partition.num' = '2',
+                            'scan.partition.lower-bound' = '0', 'scan.partition.upper-bound' = '100'""")
+                    .build()
+                    .createIn(tEnv);
+
+            var rows = executeQuery("SELECT * FROM wide_table WHERE `%s` = 'first'".formatted(columns.get(0)));
+
+            assertThat(rows)
+                    .allSatisfy(row -> assertThat(row.getArity()).isEqualTo(930))
+                    .extracting(row -> row.getField(0), row -> row.getField(1), row -> row.getField(929))
+                    .containsExactlyInAnyOrder(tuple(1L, "first", "last-1"), tuple(90L, "first", "last-3"));
         } finally {
             client.deleteIndex(indexName);
         }

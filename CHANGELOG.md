@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+-   Fix `UTFDataFormatException: encoded string too long` when scanning tables whose query exceeds 64 KB
+    (e.g. hundreds of columns)
+
 ## [0.7.0] - 2026-11-13
 
 -   Fix documents silently missing from the result of filters and lookup joins on `text` columns

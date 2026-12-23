@@ -2,7 +2,6 @@ package com.getindata.flink.connector.jdbc.elasticsearch.table;
 
 import com.getindata.flink.connector.jdbc.elasticsearch.database.dialect.ElasticsearchDialect;
 import lombok.experimental.UtilityClass;
-import org.apache.flink.connector.jdbc.core.datastream.source.JdbcSource;
 import org.apache.flink.connector.jdbc.core.table.source.JdbcFilterPushdownPreparedStatementVisitor;
 import org.apache.flink.connector.jdbc.core.table.source.ParameterizedPredicate;
 import org.apache.flink.connector.jdbc.internal.options.InternalJdbcConnectionOptions;
@@ -10,6 +9,7 @@ import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.streaming.api.transformations.SourceTransformation;
 import org.apache.flink.table.api.DataTypes;
 import org.apache.flink.table.catalog.ResolvedSchema;
+import org.apache.flink.table.connector.ProviderContext;
 import org.apache.flink.table.connector.source.DataStreamScanProvider;
 import org.apache.flink.table.connector.source.lookup.LookupFunctionProvider;
 import org.apache.flink.table.expressions.CallExpression;
@@ -103,11 +103,16 @@ class SourceTableUtils {
         return (ElasticsearchRowDataLookupFunction) function;
     }
 
-    String scanSql(ElasticsearchDynamicTableSource source) {
+    SourceTransformation<?, ?, ?> scanTransformation(
+            ElasticsearchDynamicTableSource source, ProviderContext context, StreamExecutionEnvironment env) {
         var provider = (DataStreamScanProvider) source.getScanRuntimeProvider(ScanRuntimeProviderContext.INSTANCE);
-        var stream =
-                provider.produceDataStream(name -> Optional.empty(), StreamExecutionEnvironment.getExecutionEnvironment());
-        var jdbcSource = (JdbcSource<?>) ((SourceTransformation<?, ?, ?>) stream.getTransformation()).getSource();
+        return (SourceTransformation<?, ?, ?>) provider.produceDataStream(context, env).getTransformation();
+    }
+
+    String scanSql(ElasticsearchDynamicTableSource source) {
+        var env = StreamExecutionEnvironment.getExecutionEnvironment();
+        var scan = scanTransformation(source, name -> Optional.empty(), env);
+        var jdbcSource = ((ElasticsearchJdbcSource<?>) scan.getSource()).getDelegate();
         return jdbcSource.getSplitterEnumerator().lineageQueries().get(0);
     }
 }
