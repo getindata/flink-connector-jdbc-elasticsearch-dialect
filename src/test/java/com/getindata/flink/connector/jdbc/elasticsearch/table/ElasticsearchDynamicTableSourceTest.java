@@ -2,6 +2,7 @@ package com.getindata.flink.connector.jdbc.elasticsearch.table;
 
 import org.apache.flink.connector.jdbc.internal.options.JdbcReadOptions;
 import org.apache.flink.connector.jdbc.statement.FieldNamedPreparedStatement;
+import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.table.api.DataTypes;
 import org.apache.flink.table.catalog.Column;
 import org.apache.flink.table.catalog.ResolvedSchema;
@@ -25,6 +26,7 @@ import java.sql.PreparedStatement;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.apache.flink.connector.jdbc.core.table.JdbcConnectorOptions.FILTER_HANDLING_POLICY;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -187,6 +189,25 @@ class ElasticsearchDynamicTableSourceTest {
         assertThat(result.getRemainingFilters()).containsExactly(unsupported, onRecheckedColumn);
         assertThat(result.getAcceptedFilters().get(0)).isSameAs(onRecheckedColumn);
         assertThat(result.getRemainingFilters().get(1)).isSameAs(onRecheckedColumn);
+    }
+
+    @Test
+    void scanShouldSupportLongSqlAndKeepSourceIdentity() {
+        var env = StreamExecutionEnvironment.getExecutionEnvironment();
+
+        var scan = SourceTableUtils.scanTransformation(recheckSource(), name -> Optional.of("uid-" + name), env);
+
+        assertThat(scan.getUid()).isEqualTo("uid-jdbc");
+        assertThat(scan.getName()).isEqualTo("JdbcSource-default_catalog.default_database.t");
+        assertThat(env.getTransformations()).isEmpty();
+        assertThat(scan.getSource()).isInstanceOfSatisfying(ElasticsearchJdbcSource.class, source -> {
+            assertThat(source.getSplitSerializer()).isInstanceOf(LongSqlSplitSerializer.class);
+            assertThat(source.getBoundedness()).isEqualTo(source.getDelegate().getBoundedness());
+            assertThat(source.getProducedType()).isEqualTo(source.getDelegate().getProducedType());
+            assertThat(source.getLineageVertex().datasets())
+                    .singleElement()
+                    .satisfies(dataset -> assertThat(dataset.namespace()).contains("elasticsearch"));
+        });
     }
 
     @Test

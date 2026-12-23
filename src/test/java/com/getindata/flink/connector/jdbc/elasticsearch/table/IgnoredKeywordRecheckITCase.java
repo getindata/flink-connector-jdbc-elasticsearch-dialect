@@ -279,6 +279,18 @@ class IgnoredKeywordRecheckITCase extends AbstractTestBase implements Elasticsea
     }
 
     @Test
+    void lookupShouldRespectHint() {
+        createProbe(Row.of(1, CLIENT));
+        var join = """
+                SELECT P.pid, D.id
+                FROM probe AS P
+                JOIN docs%s FOR SYSTEM_TIME AS OF P.proctime AS D ON D.text_kw = P.pkey""";
+
+        assertThat(query(join.formatted(""))).containsExactly(Row.of(1, 2));
+        assertThat(query(join.formatted(" /*+ OPTIONS('filter.ignored-keyword.handling'='none') */"))).isEmpty();
+    }
+
+    @Test
     void lookupShouldCheckPushedDownFilterAgain() {
         createProbe(Row.of(1, "x"), Row.of(2, "x"), Row.of(3, "x"), Row.of(5, "x"));
         var join = """
