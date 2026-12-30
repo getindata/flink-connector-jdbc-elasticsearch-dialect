@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-30
+
 -   Fix `UTFDataFormatException: encoded string too long` when scanning tables whose query exceeds 64 KB
     (e.g. hundreds of columns)
 
@@ -69,7 +71,9 @@
 
 -   Initial implementation of Elasticsearch SQL Dialect for flink-connector-jdbc
 
-[Unreleased]: https://github.com/getindata/flink-connector-jdbc-elasticsearch-dialect/compare/0.7.0...HEAD
+[Unreleased]: https://github.com/getindata/flink-connector-jdbc-elasticsearch-dialect/compare/0.8.0...HEAD
+
+[0.8.0]: https://github.com/getindata/flink-connector-jdbc-elasticsearch-dialect/compare/0.7.0...0.8.0
 
 [0.7.0]: https://github.com/getindata/flink-connector-jdbc-elasticsearch-dialect/compare/0.6.0...0.7.0
 
